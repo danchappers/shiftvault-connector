@@ -4,31 +4,31 @@ Copy-and-paste only: no Docker Compose, no Composer, nothing to install on Unrai
 
 You already have Cloudflare and a domain, so this is short.
 
-## 1. Copy the source to Unraid
+## 1. Connect and download the source
 
-On your Windows PC the file is:
+From PowerShell on your PC (replace the address with your Unraid server's):
 
-`ShiftVault Connector\dist\shiftvault-connector-source.tar.gz`
+```powershell
+ssh root@192.168.1.48
+```
 
-Copy it to your Unraid `appdata` share (for example `\<unraid-ip>\appdata\`) using Windows Explorer.
-
-## 2. Open the Unraid terminal and build the image
-
-Click the `>_` terminal icon at the top right of the Unraid web page (or SSH in as root), then paste these one at a time:
+Then paste these into the session one at a time. The code is downloaded straight from GitHub, so there is no file to copy by hand:
 
 ```bash
-mkdir -p /mnt/user/appdata/shiftvault-connector-src
+mkdir -p /mnt/user/appdata/shiftvault-connector-src && cd /mnt/user/appdata/shiftvault-connector-src
 ```
 
 ```bash
-tar -xzf /mnt/user/appdata/shiftvault-connector-source.tar.gz -C /mnt/user/appdata/shiftvault-connector-src
+curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.0.tar.gz | tar -xz --strip-components=1
 ```
+
+## 2. Build the image
 
 ```bash
-cd /mnt/user/appdata/shiftvault-connector-src && docker build -t shiftvault-connector .
+docker build -t shiftvault-connector .
 ```
 
-The build compiles the program and takes roughly 5 to 15 minutes depending on your CPU. It only prints a lot of text. It is finished when you get your prompt back with no red errors.
+The build compiles the program and takes roughly 5 to 15 minutes depending on your CPU. It prints a lot of text and is finished when you get your prompt back with no red errors.
 
 ## 3. Start it
 
@@ -70,14 +70,14 @@ Then open `https://printers.yourdomain.com` and sign in.
 
 ## Updating later
 
-Copy the new `shiftvault-connector-source.tar.gz` over the old one, then run:
+Change `v0.1.0` below to the newer version number, then:
 
 ```bash
-rm -rf /mnt/user/appdata/shiftvault-connector-src && mkdir -p /mnt/user/appdata/shiftvault-connector-src && tar -xzf /mnt/user/appdata/shiftvault-connector-source.tar.gz -C /mnt/user/appdata/shiftvault-connector-src
+rm -rf /mnt/user/appdata/shiftvault-connector-src && mkdir -p /mnt/user/appdata/shiftvault-connector-src && cd /mnt/user/appdata/shiftvault-connector-src && curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.0.tar.gz | tar -xz --strip-components=1
 ```
 
 ```bash
-cd /mnt/user/appdata/shiftvault-connector-src && docker build -t shiftvault-connector . && docker rm -f shiftvault-connector
+docker build -t shiftvault-connector . && docker rm -f shiftvault-connector
 ```
 
 ```bash
