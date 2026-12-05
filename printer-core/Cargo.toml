@@ -1,0 +1,31 @@
+[package]
+name = "printer-core"
+version = "0.1.0"
+edition = "2021"
+description = "Read-only printer protocols shared by ShiftVault Desktop and ShiftVault Connector"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+base64 = "0.22"
+tokio = { version = "1", features = ["fs", "io-util", "net", "time", "macros", "rt-multi-thread", "sync"] }
+uuid = { version = "1", features = ["v4"] }
+rumqttc = { version = "0.24", default-features = false, features = ["use-rustls"] }
+native-tls = "0.2"
+tokio-native-tls = "0.3"
+socket2 = { version = "0.6", features = ["all"] }
+if-addrs = "0.13"
+tokio-tungstenite = "0.24"
+futures-util = "0.3"
+md-5 = "0.10"
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+
+# Linux builds (Raspberry Pi, Unraid Docker): bundle OpenSSL so no system dev packages are needed.
+[target.'cfg(not(windows))'.dependencies]
+openssl = { version = "0.10", features = ["vendored"] }

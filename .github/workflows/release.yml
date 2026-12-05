@@ -1,0 +1,51 @@
+# Builds the connector for Raspberry Pi (64-bit ARM), Linux x86_64 and Windows, and attaches the files to a release.
+# UNTESTED: written alongside the code; first run on GitHub may need small fixes.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            out: shiftvault-connector-linux-arm64
+            bin: shiftvault-connector
+          - os: ubuntu-24.04
+            out: shiftvault-connector-linux-x86_64
+            bin: shiftvault-connector
+          - os: windows-latest
+            out: shiftvault-connector-windows-x86_64.exe
+            bin: shiftvault-connector.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release -p shiftvault-connector
+      - name: Rename
+        shell: bash
+        run: cp "target/release/${{ matrix.bin }}" "${{ matrix.out }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.out }}
+          path: ${{ matrix.out }}
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/*
+            deploy/install-pi.sh

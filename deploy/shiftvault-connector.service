@@ -1,0 +1,22 @@
+[Unit]
+Description=ShiftVault Connector (remote printer dashboard)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=shiftvault
+Group=shiftvault
+Environment=SV_DATA_DIR=/var/lib/shiftvault-connector
+Environment=SV_PORT=8787
+ExecStart=/usr/local/bin/shiftvault-connector
+Restart=always
+RestartSec=5
+# Hardening: the service only needs its own data folder and the network.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=false
+ReadWritePaths=/var/lib/shiftvault-connector
+
+[Install]
+WantedBy=multi-user.target

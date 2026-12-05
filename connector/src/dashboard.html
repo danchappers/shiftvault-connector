@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ShiftVault Connector</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --text:#e8eaf0; --mute:#8b93a4; --accent:#4f8cff; --ok:#3ecf8e; --warn:#f5b84b; --bad:#ef5b5b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header h1 span { color:var(--mute); font-weight:400; font-size:13px; margin-left:8px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 14px; font:inherit; cursor:pointer; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); }
+  button:disabled { opacity:.5; cursor:default; }
+  main { padding:18px; max-width:1400px; margin:0 auto; }
+  .center { max-width:380px; margin:12vh auto 0; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:26px; }
+  .center h2 { margin:0 0 6px; }
+  .center p { color:var(--mute); margin:0 0 16px; }
+  label { display:block; font-size:13px; color:var(--mute); margin:12px 0 4px; }
+  input { width:100%; padding:10px 12px; background:var(--bg); border:1px solid var(--line); border-radius:8px; color:var(--text); font:inherit; }
+  .center button { width:100%; margin-top:18px; }
+  .err { color:var(--bad); margin-top:12px; min-height:1.2em; font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .cam { aspect-ratio:16/9; background:#07080a; display:flex; align-items:center; justify-content:center; color:var(--mute); font-size:13px; text-align:center; padding:10px; position:relative; }
+  .cam img { width:100%; height:100%; object-fit:cover; display:block; }
+  .cam .note { position:absolute; left:8px; bottom:6px; font-size:11px; background:#000a; padding:2px 6px; border-radius:6px; color:#ccd; }
+  .body { padding:14px 16px 16px; }
+  .top { display:flex; align-items:center; gap:8px; }
+  .name { font-weight:600; font-size:16px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { font-size:12px; padding:3px 9px; border-radius:99px; background:#2a2f3a; color:var(--mute); }
+  .badge.printing { background:#14382a; color:var(--ok); }
+  .badge.paused { background:#3d3114; color:var(--warn); }
+  .badge.online { background:#16294a; color:#7fb0ff; }
+  .badge.offline { background:#3a1b1b; color:var(--bad); }
+  .job { color:var(--mute); margin:8px 0 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:1.4em; }
+  .bar { height:8px; background:#232733; border-radius:99px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--ok); width:0; transition:width .6s; }
+  .row { display:flex; justify-content:space-between; margin-top:10px; color:var(--mute); font-size:13px; }
+  .row b { color:var(--text); font-weight:600; }
+  .empty { text-align:center; color:var(--mute); margin-top:14vh; }
+  .modal { position:fixed; inset:0; background:#000b; display:none; align-items:center; justify-content:center; z-index:10; padding:20px; }
+  .modal.show { display:flex; }
+  .modal .box { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:26px; max-width:420px; width:100%; text-align:center; }
+  .code { font:700 38px/1 ui-monospace,Consolas,monospace; letter-spacing:4px; margin:18px 0; color:var(--accent); }
+  .small { color:var(--mute); font-size:13px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="modal" id="pairModal">
+  <div class="box">
+    <h2 style="margin:0 0 6px">Pair with ShiftVault Desktop</h2>
+    <p class="small">In ShiftVault Desktop open <b>Printers &rarr; My printers &rarr; Remote viewing</b>, enter this connector's address and this code.</p>
+    <div class="code" id="pairCode">----</div>
+    <p class="small" id="pairExp"></p>
+    <button class="ghost" onclick="closePair()">Close</button>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const app = $('#app');
+let sess = null, timer = null, camTimers = {}, pairTimer = null;
+
+async function api(path, opts) {
+  const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opts));
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(j.error || ('Error ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+async function boot() {
+  stopLive();
+  try { sess = await api('/api/session'); } catch (e) { app.innerHTML = '<div class="center"><h2>Cannot reach the connector</h2><p>' + esc(e.message) + '</p></div>'; return; }
+  if (sess.setup) return sess.lan ? showSetup() : showNeedsSetup();
+  if (!sess.loggedIn) return showLogin();
+  showDashboard();
+}
+
+function showNeedsSetup() {
+  app.innerHTML = '<div class="center"><h2>Setup not finished</h2><p>This connector has no login yet. For safety, setup can only be done from a device on the same home network as the connector (not through the internet link). Open it using its local address, e.g. <b>http://shiftvault.local:8787</b>, and choose a username and password.</p></div>';
+}
+
+function showSetup() {
+  app.innerHTML = `<form class="center" id="f"><h2>Welcome</h2><p>Choose the username and password you will use to open this dashboard from anywhere.</p>
+    <label>Username</label><input id="u" autocomplete="username" minlength="3" required>
+    <label>Password (8+ characters)</label><input id="p" type="password" autocomplete="new-password" minlength="8" required>
+    <label>Repeat password</label><input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+    <button>Create login</button><div class="err" id="e"></div></form>`;
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    if ($('#p').value !== $('#p2').value) { $('#e').textContent = 'Passwords do not match'; return; }
+    try { await api('/api/setup', { method: 'POST', body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) }); boot(); }
+    catch (e) { $('#e').textContent = e.message; }
+  };
+}
+
+function showLogin() {
+  app.innerHTML = `<form class="center" id="f"><h2>ShiftVault Connector</h2><p>Sign in to view your printers.</p>
+    <label>Username</label><input id="u" autocomplete="username" required>
+    <label>Password</label><input id="p" type="password" autocomplete="current-password" required>
+    <button>Sign in</button><div class="err" id="e"></div></form>`;
+  $('#u').focus();
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('#u').value, password: $('#p').value }) }); boot(); }
+    catch (e) { $('#e').textContent = e.message; }
+  };
+}
+
+function showDashboard() {
+  app.innerHTML = `<header><h1>ShiftVault Connector<span id="ver"></span></h1>
+    ${sess.lan ? '<button class="ghost" onclick="openPair()">Pair with desktop</button>' : ''}
+    <button class="ghost" onclick="logout()">Sign out</button></header>
+    <main><div class="grid" id="grid"></div><div class="empty" id="empty" hidden></div></main>`;
+  $('#ver').textContent = 'v' + sess.version;
+  refresh();
+  timer = setInterval(refresh, 5000);
+}
+
+function stopLive() { clearInterval(timer); timer = null; Object.values(camTimers).forEach(clearInterval); camTimers = {}; }
+async function logout() { try { await api('/api/logout', { method: 'POST' }); } catch (e) {} boot(); }
+
+function fmtRemain(min) {
+  if (min == null || min < 0) return '--';
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
+function badge(p) {
+  const st = p.status || {};
+  if (!st.ok) return p.statusAgeSec == null ? ['Checking', 'unknown'] : ['Offline', 'offline'];
+  const s = (st.state || '').toUpperCase();
+  if (s === 'RUNNING' || s === 'PRINTING') return ['Printing', 'printing'];
+  if (s === 'PAUSE' || s === 'PAUSED') return ['Paused', 'paused'];
+  if (s === 'IDLE' || s === '' || s === 'FINISH') return [s === 'FINISH' ? 'Finished' : 'Idle', 'online'];
+  return [s.charAt(0) + s.slice(1).toLowerCase(), 'online'];
+}
+
+async function refresh() {
+  let data;
+  try { data = await api('/api/state'); }
+  catch (e) { if (e.status === 401) boot(); return; }
+  const grid = $('#grid'); if (!grid) return;
+  const ids = data.printers.map((p) => p.id);
+  $('#empty').hidden = ids.length > 0;
+  $('#empty').innerHTML = ids.length ? '' : '<h2>No printers yet</h2><p>Add your printers in ShiftVault Desktop, then use <b>Pair with desktop</b> (top right, on your home network) to send them here.</p>';
+  [...grid.children].forEach((c) => { if (!ids.includes(c.dataset.id)) { clearInterval(camTimers[c.dataset.id]); c.remove(); } });
+  for (const p of data.printers) {
+    let card = grid.querySelector(`[data-id="${CSS.escape(p.id)}"]`);
+    if (!card) {
+      card = document.createElement('div'); card.className = 'card'; card.dataset.id = p.id;
+      card.innerHTML = `<div class="cam"><span class="msg">Camera loading...</span><span class="note" hidden></span></div>
+        <div class="body"><div class="top"><div class="name"></div><span class="badge"></span></div>
+        <div class="job"></div><div class="bar"><div></div></div>
+        <div class="row"><span>Progress <b class="pct"></b></span><span>Time left <b class="rem"></b></span></div>
+        <div class="row"><span>Nozzle <b class="noz"></b></span><span>Bed <b class="bed"></b></span></div></div>`;
+      grid.appendChild(card);
+      if (p.hasCamera) startCam(card, p.id); else card.querySelector('.msg').textContent = 'No camera for this printer type';
+    }
+    const st = p.status || {}; const [label, cls] = badge(p);
+    card.querySelector('.name').textContent = p.name;
+    const b = card.querySelector('.badge'); b.textContent = label; b.className = 'badge ' + cls;
+    card.querySelector('.job').textContent = st.ok ? (st.job || 'No active job') : (st.message || 'Waiting for first reading');
+    card.querySelector('.bar > div').style.width = (st.progress ?? 0) + '%';
+    card.querySelector('.pct').textContent = st.progress != null ? st.progress + '%' : '--';
+    card.querySelector('.rem').textContent = fmtRemain(st.remainingMin);
+    card.querySelector('.noz').textContent = st.nozzle != null ? Math.round(st.nozzle) + '°C' : '--';
+    card.querySelector('.bed').textContent = st.bed != null ? Math.round(st.bed) + '°C' : '--';
+    const msg = card.querySelector('.msg');
+    if (msg && p.cameraError && !card.querySelector('img')) msg.textContent = p.cameraError;
+  }
+}
+
+function startCam(card, id) {
+  const cam = card.querySelector('.cam');
+  const load = () => {
+    if (document.hidden) return;
+    const img = new Image();
+    img.onload = () => {
+      let cur = cam.querySelector('img');
+      if (!cur) { const m = cam.querySelector('.msg'); if (m) m.remove(); cam.prepend(img); } else { cur.src = img.src; }
+      const n = cam.querySelector('.note'); n.hidden = false; n.textContent = 'Updated ' + new Date().toLocaleTimeString();
+    };
+    img.src = '/api/camera/' + encodeURIComponent(id) + '?t=' + Date.now();
+  };
+  setTimeout(load, 1500);
+  camTimers[id] = setInterval(load, 5000);
+}
+
+async function openPair() {
+  try {
+    const r = await api('/api/pair/start', { method: 'POST' });
+    $('#pairCode').textContent = r.code; $('#pairModal').classList.add('show');
+    let left = r.expiresInSec; clearInterval(pairTimer);
+    const tick = () => { $('#pairExp').textContent = left > 0 ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Code expired. Close and press Pair again.'; left--; };
+    tick(); pairTimer = setInterval(tick, 1000);
+  } catch (e) { alert(e.message); }
+}
+function closePair() { $('#pairModal').classList.remove('show'); clearInterval(pairTimer); }
+
+boot();
+</script>
+</body>
+</html>

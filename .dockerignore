@@ -1,0 +1,4 @@
+target
+dist
+*.log
+printers.rs.desktop-backup
