@@ -331,7 +331,7 @@ async fn api_state(State(app): State<Shared>, headers: HeaderMap) -> Res {
 }
 
 fn has_camera(kind: &str) -> bool {
-    printer_core::camera_supported(kind) && kind != "anycubic"
+    printer_core::camera_supported(kind)
 }
 
 async fn api_camera(State(app): State<Shared>, headers: HeaderMap, AxPath(id): AxPath<String>) -> Result<Response, StatusCode> {

@@ -1,6 +1,6 @@
 [package]
 name = "shiftvault-connector"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 description = "ShiftVault Connector: remote printer dashboard for Raspberry Pi, Unraid and Windows"
 
