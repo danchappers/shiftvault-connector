@@ -211,6 +211,11 @@ async fn index() -> Response {
     ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], Html(DASHBOARD)).into_response()
 }
 
+async fn static_asset(path: &'static str, ctype: &'static str, body: &'static [u8]) -> Response {
+    let _ = path;
+    ([(header::CONTENT_TYPE, ctype), (header::CACHE_CONTROL, "no-cache")], body.to_vec()).into_response()
+}
+
 async fn api_session(State(app): State<Shared>, headers: HeaderMap, ConnectInfo(peer): ConnectInfo<SocketAddr>) -> Json<Value> {
     let setup = app.cfg.lock().unwrap().user.is_none();
     Json(json!({ "setup": setup, "loggedIn": is_authed(&app, &headers), "lan": is_lan(&headers, &peer), "version": VERSION }))
@@ -531,6 +536,11 @@ async fn main() {
 
     let router = Router::new()
         .route("/", get(index))
+        .route("/manifest.webmanifest", get(|| static_asset("manifest", "application/manifest+json", include_bytes!("../assets/manifest.webmanifest"))))
+        .route("/sw.js", get(|| static_asset("sw", "text/javascript; charset=utf-8", include_bytes!("../assets/sw.js"))))
+        .route("/icon-192.png", get(|| static_asset("i192", "image/png", include_bytes!("../assets/icon-192.png"))))
+        .route("/icon-512.png", get(|| static_asset("i512", "image/png", include_bytes!("../assets/icon-512.png"))))
+        .route("/apple-touch-icon.png", get(|| static_asset("apple", "image/png", include_bytes!("../assets/apple-touch-icon.png"))))
         .route("/api/session", get(api_session))
         .route("/api/setup", post(api_setup))
         .route("/api/login", post(api_login))

@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Printers">
 <title>ShiftVault Connector</title>
 <style>
   :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --text:#e8eaf0; --mute:#8b93a4; --accent:#4f8cff; --ok:#3ecf8e; --warn:#f5b84b; --bad:#ef5b5b; }
@@ -203,6 +210,7 @@ async function openPair() {
 }
 function closePair() { $('#pairModal').classList.remove('show'); clearInterval(pairTimer); }
 
+if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {})); }
 boot();
 </script>
 </body>
