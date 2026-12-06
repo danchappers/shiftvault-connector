@@ -925,12 +925,25 @@ async fn x1_jpeg(host: &str, code: &str) -> Result<Vec<u8>, String> {
 }
 
 fn run_ffmpeg(ffmpeg: &Path, url: &str, out: &Path) -> Result<(), String> {
+    // Newer ffmpeg builds (Windows) accept `-tls_verify 0`; older ones (Debian/Raspberry Pi OS) reject the option but
+    // already skip certificate checks by default. So try with it, and retry without if ffmpeg does not know it.
+    match run_ffmpeg_once(ffmpeg, url, out, true) {
+        Err(e) if e.contains("tls_verify") && e.contains("not found") => run_ffmpeg_once(ffmpeg, url, out, false),
+        other => other,
+    }
+}
+
+fn run_ffmpeg_once(ffmpeg: &Path, url: &str, out: &Path, tls_flag: bool) -> Result<(), String> {
     let mut cmd = std::process::Command::new(ffmpeg);
     if url.starts_with("http://") {
         // Plain HTTP-FLV (Anycubic): no RTSP/TLS options, but a read timeout and a short probe.
         cmd.args(["-hide_banner", "-loglevel", "error", "-rw_timeout", "8000000", "-probesize", "1000000", "-analyzeduration", "3000000", "-i"]);
     } else {
-        cmd.args(["-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "5000000", "-tls_verify", "0", "-i"]);
+        cmd.args(["-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp", "-timeout", "5000000"]);
+        if tls_flag {
+            cmd.args(["-tls_verify", "0"]);
+        }
+        cmd.arg("-i");
     }
     cmd.arg(url)
         .args(["-frames:v", "1", "-q:v", "2", "-y"])
