@@ -64,6 +64,9 @@ struct StoredPrinter {
 #[serde(rename_all = "camelCase")]
 struct Config {
     user: Option<User>,
+    /// Extra logins added with `shiftvault-connector add-user` (same read-only access).
+    #[serde(default)]
+    extra_users: Vec<User>,
     #[serde(default)]
     printers: Vec<StoredPrinter>,
     /// Long-lived token minted at first pairing; lets the desktop re-sync without a new code.
@@ -264,15 +267,15 @@ async fn api_login(State(app): State<Shared>, headers: HeaderMap, ConnectInfo(pe
             return Err(fail(StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Try again in 15 minutes."));
         }
     }
-    let user = app.cfg.lock().unwrap().user.clone();
+    let candidates: Vec<User> = {
+        let cfg = app.cfg.lock().unwrap();
+        cfg.user.iter().chain(cfg.extra_users.iter()).filter(|u| u.username.eq_ignore_ascii_case(c.username.trim())).cloned().collect()
+    };
     // Verify on a blocking thread: Argon2 is deliberately slow.
-    let ok = match user {
+    let ok = match candidates.into_iter().next() {
         Some(u) => {
-            let name_ok = u.username.eq_ignore_ascii_case(c.username.trim());
             let pw = c.password.clone();
-            let hash = u.hash.clone();
-            let pw_ok = tokio::task::spawn_blocking(move || verify_password(&hash, &pw)).await.unwrap_or(false);
-            name_ok && pw_ok
+            tokio::task::spawn_blocking(move || verify_password(&u.hash, &pw)).await.unwrap_or(false)
         }
         None => false,
     };
@@ -521,6 +524,31 @@ async fn main() {
             app.cfg.lock().unwrap().user = None;
             match save_config(&app) {
                 Ok(()) => println!("Login cleared. Open the connector on your home network to choose a new username and password."),
+                Err(e) => eprintln!("Could not save: {e}"),
+            }
+            return;
+        }
+        Some("add-user") => {
+            let (Some(name), Some(pw)) = (std::env::args().nth(2), std::env::args().nth(3)) else {
+                eprintln!("Usage: shiftvault-connector add-user <username> <password>");
+                return;
+            };
+            if name.trim().len() < 3 || pw.len() < 8 {
+                eprintln!("Username needs 3+ characters and password 8+.");
+                return;
+            }
+            let hash = match hash_password(&pw) {
+                Ok(h) => h,
+                Err(e) => return eprintln!("Could not hash password: {e}"),
+            };
+            {
+                let mut cfg = app.cfg.lock().unwrap();
+                let name = name.trim().to_string();
+                cfg.extra_users.retain(|u| !u.username.eq_ignore_ascii_case(&name));
+                cfg.extra_users.push(User { username: name, hash });
+            }
+            match save_config(&app) {
+                Ok(()) => println!("User added. Restart the connector for it to take effect."),
                 Err(e) => eprintln!("Could not save: {e}"),
             }
             return;

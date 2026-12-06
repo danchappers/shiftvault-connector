@@ -19,7 +19,7 @@ mkdir -p /mnt/user/appdata/shiftvault-connector-src && cd /mnt/user/appdata/shif
 ```
 
 ```bash
-curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.2.tar.gz | tar -xz --strip-components=1
+curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.3.tar.gz | tar -xz --strip-components=1
 ```
 
 ## 2. Build the image
@@ -70,10 +70,10 @@ Then open `https://printers.yourdomain.com` and sign in.
 
 ## Updating later
 
-change `v0.1.2` below to the newer version number, then:
+change `v0.1.3` below to the newer version number, then:
 
 ```bash
-rm -rf /mnt/user/appdata/shiftvault-connector-src && mkdir -p /mnt/user/appdata/shiftvault-connector-src && cd /mnt/user/appdata/shiftvault-connector-src && curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.2.tar.gz | tar -xz --strip-components=1
+rm -rf /mnt/user/appdata/shiftvault-connector-src && mkdir -p /mnt/user/appdata/shiftvault-connector-src && cd /mnt/user/appdata/shiftvault-connector-src && curl -fL https://github.com/danchappers/shiftvault-connector/archive/refs/tags/v0.1.3.tar.gz | tar -xz --strip-components=1
 ```
 
 ```bash
